@@ -1,0 +1,5 @@
+# Only the website goes in the repo: no raw clips, stills, references or reels.
+/*
+!/site/
+!/README.md
+!/.gitignore
