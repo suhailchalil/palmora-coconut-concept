@@ -22,17 +22,29 @@
   $$('.pin').forEach(s => s.style.setProperty('--len', s.dataset.len || 260));
 
   // ---------- scrubbed films ----------
-  // Clips carry a keyframe every 4 frames, so setting currentTime stays smooth.
+  // Clips carry a keyframe every 6 frames. Each one is downloaded whole, one after
+  // another in page order, and played from memory, so scrubbing never waits on the
+  // network. Until a film arrives its poster shows.
   const films = $$('.pin').map(sec => {
     const v = $('video', sec);
     const f = { sec, v, shown: 0, dur: 0 };
-    const ready = () => { f.dur = v.duration || 8; };
-    v.addEventListener('loadedmetadata', ready);
-    if (v.readyState >= 1) ready();
-    const p = v.play(); // some browsers only decode after one play()
-    if (p && p.then) p.then(() => v.pause()).catch(() => {});
+    v.addEventListener('loadedmetadata', () => { f.dur = v.duration || 8; });
     return f;
   });
+  const loadFilms = async list => {
+    for (const v of list) {
+      const url = v.dataset.src;
+      try {
+        const blob = await (await fetch(url)).blob();
+        v.src = URL.createObjectURL(blob);
+      } catch (e) {
+        v.src = url; // fall back to streaming
+      }
+      v.preload = 'auto';
+      const p = v.play(); // some browsers only decode after one play()
+      if (p && p.then) await p.then(() => v.pause()).catch(() => {});
+    }
+  };
   const meter = $('[data-meter]');
   const stamp = $('.stamp');
 
@@ -89,8 +101,8 @@
   let heroShown = 0, heroDur = 0;
   const heroReady = () => { heroDur = heroFilm.duration || 8; };
   heroFilm.addEventListener('loadedmetadata', heroReady);
-  if (heroFilm.readyState >= 1) heroReady();
-  { const hp0 = heroFilm.play(); if (hp0 && hp0.then) hp0.then(() => heroFilm.pause()).catch(() => {}); }
+  // hero film first, then the others in the order you scroll to them
+  loadFilms([heroFilm, ...films.map(f => f.v)]);
   const tiltBottle = $('[data-tilt]');
   const spinBottle = $('[data-spin]');
   const slides = $$('[data-slide]');
